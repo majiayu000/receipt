@@ -1,5 +1,7 @@
 # receipt: stop AI coding agents from claiming "tests pass" without proof
 
+> **Stack note:** Standalone Stop hook focused solely on blocking unverified completion claims (maintenance mode). For the full rule/hook guardrail suite, start with [vibeguard](https://github.com/majiayu000/vibeguard).
+
 [![CI](https://github.com/majiayu000/receipt/actions/workflows/ci.yml/badge.svg)](https://github.com/majiayu000/receipt/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/majiayu000/receipt)](https://github.com/majiayu000/receipt/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
