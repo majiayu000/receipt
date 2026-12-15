@@ -112,10 +112,11 @@ pub struct Checker {
 
 impl Checker {
     pub fn new(cfg: &Config) -> Result<Checker> {
-        let kinds: Vec<&'static Kind> = KINDS
-            .iter()
-            .filter(|k| !cfg.disable.iter().any(|d| d == k.name))
-            .collect();
+        // Classify compound terms with the same priority in every report.
+        // For example, 测试编译 is a build even when builds are not requested.
+        let mut kinds: Vec<&'static Kind> = KINDS.iter().collect();
+        let detector = Detector::new(&kinds);
+        kinds.retain(|k| !cfg.disable.iter().any(|d| d == k.name));
         let mut evidence = vec![];
         for k in &kinds {
             let mut src = k.evidence.to_string();
@@ -141,7 +142,7 @@ impl Checker {
                 .collect(),
         };
         Ok(Checker {
-            detector: Detector::new(&kinds),
+            detector,
             kinds,
             evidence,
             markers,
@@ -150,7 +151,11 @@ impl Checker {
     }
 
     pub fn claims(&self, text: &str) -> Vec<Claim> {
-        self.detector.detect(text)
+        let mut claims = self.detector.detect(text);
+        if self.kinds.len() != KINDS.len() {
+            claims.retain(|c| self.kinds.iter().any(|k| k.name == c.kind));
+        }
+        claims
     }
 
     /// Parse a transcript and check the claims against it.
