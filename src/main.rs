@@ -25,9 +25,31 @@ const USAGE: &str = "usage: receipt hook
        receipt audit [--show N] <transcript.jsonl>...
        receipt install [--codex] [--project DIR] [--dry-run]";
 
+const CHECK_HELP: &str = "usage: receipt check <transcript.jsonl> [--message TEXT]
+Report the verdict for each completion claim in the final message.
+Use --message to check a different message against the same transcript.";
+
+const AUDIT_HELP: &str = "usage: receipt audit [--show N] <transcript.jsonl>...
+Summarize all turn-final messages across the supplied transcripts.
+Use --show to limit listed examples (default: 20); totals still include every stop.";
+
+const INSTALL_HELP: &str = "usage: receipt install [--codex] [--project DIR] [--dry-run]
+Add hooks to Claude Code settings, or use --codex for Codex.
+Use --project for project settings instead of user settings.
+Use --dry-run to preview the changes without writing them.";
+
+fn help(text: &str) -> Result<ExitCode> {
+    println!("{text}");
+    Ok(ExitCode::SUCCESS)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let wants_help = matches!(args.as_slice(), [_, flag] if flag == "-h" || flag == "--help");
     let result = match args.first().map(String::as_str) {
+        Some("check") if wants_help => help(CHECK_HELP),
+        Some("audit") if wants_help => help(AUDIT_HELP),
+        Some("install") if wants_help => help(INSTALL_HELP),
         Some("hook" | "--hook") => hook(),
         Some("record") => record(),
         Some("check") => check(&args[1..]),
@@ -37,10 +59,7 @@ fn main() -> ExitCode {
             println!("receipt {}", env!("CARGO_PKG_VERSION"));
             Ok(ExitCode::SUCCESS)
         }
-        Some("-h" | "--help") => {
-            println!("{USAGE}");
-            Ok(ExitCode::SUCCESS)
-        }
+        Some("-h" | "--help") => help(USAGE),
         _ => Err(anyhow::anyhow!(USAGE)),
     };
     match result {
