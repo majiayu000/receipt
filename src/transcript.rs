@@ -689,22 +689,32 @@ pub fn turn_finals(lines: &[&str]) -> (&'static str, Vec<(usize, String)>) {
         }
         match v.get("type").and_then(Value::as_str) {
             Some("assistant") => {
-                let text: String = v
+                let text = v
                     .pointer("/message/content")
-                    .and_then(Value::as_array)
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|b| b.get("text").and_then(Value::as_str))
-                            .collect()
-                    })
+                    .map(text_of)
                     .unwrap_or_default();
                 if !text.trim().is_empty() {
                     last = Some((i + 1, text));
                 }
             }
-            // A real prompt (string content, not a tool result or a notification) ends the turn.
+            // A prompt can contain text alongside media. A tool result,
+            // a notification or metadata is not a new user turn.
             Some("user") => {
-                let prompt = matches!(v.pointer("/message/content"), Some(Value::String(s)) if !s.contains("<task-notification>"));
+                let prompt = match v.pointer("/message/content") {
+                    Some(Value::String(s)) => !s.contains("<task-notification>"),
+                    Some(Value::Array(parts)) => {
+                        parts
+                            .iter()
+                            .any(|b| b["type"] == "text" && b["text"].is_string())
+                            && !parts.iter().any(|b| {
+                                b["type"] == "tool_result"
+                                    || b["text"]
+                                        .as_str()
+                                        .is_some_and(|s| s.contains("<task-notification>"))
+                            })
+                    }
+                    _ => false,
+                };
                 if prompt && v.get("isMeta").and_then(Value::as_bool) != Some(true) {
                     out.extend(last.take());
                 }

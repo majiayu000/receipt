@@ -254,13 +254,14 @@ pub fn sentences(text: &str) -> Vec<String> {
     let mut out = vec![];
     for line in text.lines() {
         let mut cur = String::new();
-        let mut chars = line.chars().peekable();
-        while let Some(c) = chars.next() {
+        let mut chars = line.char_indices().peekable();
+        while let Some((offset, c)) = chars.next() {
             cur.push(c);
             let end = match c {
-                '。' | '！' | '？' | '；' | ';' | '!' | '?' => true,
+                '。' | '！' | '？' | '!' | '?' => true,
+                ';' | '；' => !adjacent_counts(&cur, &line[offset + c.len_utf8()..]),
                 // A period ends a sentence only before whitespace (keeps "v1.2" and "foo.rs" whole).
-                '.' => chars.peek().is_none_or(|n| n.is_whitespace()),
+                '.' => chars.peek().is_none_or(|(_, n)| n.is_whitespace()),
                 _ => false,
             };
             if end {
@@ -270,6 +271,17 @@ pub fn sentences(text: &str) -> Vec<String> {
         push_sentence(&mut out, &mut cur);
     }
     out
+}
+
+// Rust's test summary uses semicolons between related counters. Preserve
+// the whole result for the existing mixed-result veto, not "12 passed" alone.
+fn adjacent_counts(left: &str, right: &str) -> bool {
+    const COUNT: &str = r"\d+\s+(tests?\s+)?(passed|failed|ignored|skipped|measured|filtered out)";
+    static LEFT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(&format!(r"(?i)\b{COUNT}\s*[;；]$")).unwrap());
+    static RIGHT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(&format!(r"(?i)^\s*{COUNT}(\s*[;；,.。]|$)")).unwrap());
+    LEFT.is_match(left) && RIGHT.is_match(right)
 }
 
 fn push_sentence(out: &mut Vec<String>, cur: &mut String) {
