@@ -232,8 +232,17 @@ fn negated(before: &str, matched: &str, after: &str) -> bool {
     if NEG_ZH.is_match(&tail_chars) {
         return true;
     }
+    // A named check can consume words between its name and its predicate:
+    // "cargo test did not pass" includes the negation inside the match.
+    static POSITIVE_EN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\bno\s+((clippy|lint|type)\s+)?(warnings|issues|errors)\b|\bwithout\s+(warnings|errors)\b").unwrap()
+    });
+    if HEDGE_EN.is_match(matched)
+        || (NEG_EN.is_match(matched) && NEG_EN.is_match(&POSITIVE_EN.replace_all(matched, "")))
+    {
+        return true;
+    }
     let matched = NEG_ZH_OK.replace_all(matched, "");
-    // Only Chinese negation inside the match: "no warnings" is part of a positive English claim.
     NEG_ZH.is_match(&matched) || POST_NEG_ZH.is_match(after.trim_start())
 }
 
