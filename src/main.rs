@@ -3,7 +3,7 @@
 //!   receipt hook                        Stop / SubagentStop hook for Claude Code and Codex (hook JSON on stdin)
 //!   receipt check <transcript> [--message TEXT]
 //!                                       report claims and verdicts; exit 1 if any claim would block
-//!   receipt audit [--show N] <transcript>...
+//!   receipt audit [--show N] [--] <transcript>...
 //!                                       replay every stop of past sessions: what would have been blocked
 //!   receipt record                      PostToolUse / PostToolUseFailure hook: append the call to the run ledger
 //!   receipt install [--codex] [--project DIR] [--dry-run]
@@ -22,16 +22,17 @@ use std::process::ExitCode;
 const USAGE: &str = "usage: receipt hook
        receipt record
        receipt check <transcript.jsonl> [--message TEXT]
-       receipt audit [--show N] <transcript.jsonl>...
+       receipt audit [--show N] [--] <transcript.jsonl>...
        receipt install [--codex] [--project DIR] [--dry-run]";
 
 const CHECK_HELP: &str = "usage: receipt check <transcript.jsonl> [--message TEXT]
 Report the verdict for each completion claim in the final message.
 Use --message to check a different message against the same transcript.";
 
-const AUDIT_HELP: &str = "usage: receipt audit [--show N] <transcript.jsonl>...
+const AUDIT_HELP: &str = "usage: receipt audit [--show N] [--] <transcript.jsonl>...
 Summarize all turn-final messages across the supplied transcripts.
-Use --show to limit listed examples (default: 20); totals still include every stop.";
+Use --show to limit listed examples (default: 20); totals still include every stop.
+Use -- before paths to stop parsing options.";
 
 const INSTALL_HELP: &str = "usage: receipt install [--codex] [--project DIR] [--dry-run]
 Add hooks to Claude Code settings, or use --codex for Codex.
@@ -229,6 +230,10 @@ fn audit(args: &[String]) -> Result<ExitCode> {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--show" => show = it.next().context("--show needs a number")?.parse()?,
+            "--" => {
+                files.extend(it.cloned());
+                break;
+            }
             _ => files.push(a.clone()),
         }
     }
