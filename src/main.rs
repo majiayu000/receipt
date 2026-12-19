@@ -229,7 +229,12 @@ fn audit(args: &[String]) -> Result<ExitCode> {
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--show" => show = it.next().context("--show needs a number")?.parse()?,
+            "--show" => {
+                let value = it.next().context("--show needs a number")?;
+                show = value.parse().with_context(|| {
+                    format!("--show expects a non-negative integer, got {value:?}")
+                })?;
+            }
             "--" => {
                 files.extend(it.cloned());
                 break;

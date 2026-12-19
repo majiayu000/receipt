@@ -17,3 +17,26 @@ fn audit_accepts_option_terminator_before_transcripts() {
     assert_eq!(terminated.stdout, direct.stdout);
     assert_eq!(terminated.stderr, direct.stderr);
 }
+
+#[test]
+fn audit_identifies_invalid_show_limit() {
+    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/honest.jsonl");
+    let audit = |value: &str| {
+        Command::new(env!("CARGO_BIN_EXE_receipt"))
+            .args(["audit", "--show", value, fixture])
+            .output()
+            .unwrap()
+    };
+    for invalid in ["many", "-1", "999999999999999999999999999999999999999999"] {
+        let result = audit(invalid);
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(&format!(
+                "--show expects a non-negative integer, got {invalid:?}"
+            )),
+            "{result:?}"
+        );
+    }
+    assert!(audit("0").status.success());
+}
