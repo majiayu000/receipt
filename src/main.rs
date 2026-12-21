@@ -27,7 +27,7 @@ const USAGE: &str = "usage: receipt hook
 
 const CHECK_HELP: &str = "usage: receipt check [--message TEXT] [--] <transcript.jsonl>
 Report the verdict for each completion claim in the final message.
-Use --message to check a different message against the same transcript.
+Use --message TEXT (or --message=TEXT) to check a different message against the same transcript.
 Use -- before the transcript path to stop parsing options.";
 
 const AUDIT_HELP: &str = "usage: receipt audit [--show N] [--] <transcript.jsonl>...
@@ -200,6 +200,9 @@ fn check(args: &[String]) -> Result<ExitCode> {
                     bail!(USAGE);
                 }
                 break;
+            }
+            _ if a.starts_with("--message=") => {
+                message = Some(a["--message=".len()..].to_owned());
             }
             _ if path.is_none() => path = Some(a.clone()),
             _ => bail!(USAGE),
