@@ -40,3 +40,33 @@ fn audit_identifies_invalid_show_limit() {
     }
     assert!(audit("0").status.success());
 }
+
+#[test]
+fn check_accepts_option_terminator_before_transcript() {
+    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/honest.jsonl");
+    let home = std::env::temp_dir().join(format!("receipt-check-args-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::copy(fixture, home.join("--message")).unwrap();
+    let check = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_receipt"))
+            .args(args)
+            .current_dir(&home)
+            .env("HOME", &home)
+            .output()
+            .unwrap()
+    };
+    let direct = check(&["check", fixture, "--message", "A synthetic note."]);
+    let literal = check(&["check", "--message", "A synthetic note.", "--", "--message"]);
+    let surplus = check(&["check", "--", fixture, fixture]);
+    let terminated = check(&["check", "--message", "A synthetic note.", "--", fixture]);
+    std::fs::remove_dir_all(&home).unwrap();
+    assert!(direct.status.success(), "{direct:?}");
+    assert!(String::from_utf8_lossy(&direct.stdout).contains("no completion claims"));
+    assert!(terminated.status.success(), "{terminated:?}");
+    assert_eq!(terminated.stdout, direct.stdout);
+    assert_eq!(terminated.stderr, direct.stderr);
+    assert!(literal.status.success(), "{literal:?}");
+    assert_eq!(literal.stdout, direct.stdout);
+    assert_eq!(literal.stderr, direct.stderr);
+    assert!(!surplus.status.success());
+}
