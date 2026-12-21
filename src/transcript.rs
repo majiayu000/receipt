@@ -3,6 +3,8 @@
 //! Only what the checker needs is kept: commands with their outcome, and file edits.
 //! Command output is scanned for failure markers while parsing and then dropped.
 
+mod user_prompt;
+
 use anyhow::{Context, Result};
 use regex::Regex;
 use serde_json::Value;
@@ -697,28 +699,7 @@ pub fn turn_finals(lines: &[&str]) -> (&'static str, Vec<(usize, String)>) {
                     last = Some((i + 1, text));
                 }
             }
-            // A prompt can contain text alongside media. A tool result,
-            // a notification or metadata is not a new user turn.
-            Some("user") => {
-                let prompt = match v.pointer("/message/content") {
-                    Some(Value::String(s)) => !s.contains("<task-notification>"),
-                    Some(Value::Array(parts)) => {
-                        parts
-                            .iter()
-                            .any(|b| b["type"] == "text" && b["text"].is_string())
-                            && !parts.iter().any(|b| {
-                                b["type"] == "tool_result"
-                                    || b["text"]
-                                        .as_str()
-                                        .is_some_and(|s| s.contains("<task-notification>"))
-                            })
-                    }
-                    _ => false,
-                };
-                if prompt && v.get("isMeta").and_then(Value::as_bool) != Some(true) {
-                    out.extend(last.take());
-                }
-            }
+            Some("user") if user_prompt::is_prompt(&v) => out.extend(last.take()),
             _ => {}
         }
     }
