@@ -204,6 +204,9 @@ fn check(args: &[String]) -> Result<ExitCode> {
             _ if a.starts_with("--message=") => {
                 message = Some(a["--message=".len()..].to_owned());
             }
+            _ if a.starts_with("--") => bail!(
+                "unknown check option {a:?}; use -- before a transcript path that starts with --"
+            ),
             _ if path.is_none() => path = Some(a.clone()),
             _ => bail!(USAGE),
         }
