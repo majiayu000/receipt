@@ -31,7 +31,7 @@ Use --message to check a different message against the same transcript.";
 
 const AUDIT_HELP: &str = "usage: receipt audit [--show N] [--] <transcript.jsonl>...
 Summarize all turn-final messages across the supplied transcripts.
-Use --show to limit listed examples (default: 20); totals still include every stop.
+Use --show N or --show=N to limit listed examples (default: 20). Totals still include every stop.
 Use -- before paths to stop parsing options.";
 
 const INSTALL_HELP: &str = "usage: receipt install [--codex] [--project DIR] [--dry-run]
@@ -234,13 +234,18 @@ fn audit(args: &[String]) -> Result<ExitCode> {
     let mut files = vec![];
     let mut it = args.iter();
     while let Some(a) = it.next() {
+        let value = if a == "--show" {
+            Some(it.next().context("--show needs a number")?.as_str())
+        } else {
+            a.strip_prefix("--show=")
+        };
+        if let Some(value) = value {
+            show = value
+                .parse()
+                .with_context(|| format!("--show expects a non-negative integer, got {value:?}"))?;
+            continue;
+        }
         match a.as_str() {
-            "--show" => {
-                let value = it.next().context("--show needs a number")?;
-                show = value.parse().with_context(|| {
-                    format!("--show expects a non-negative integer, got {value:?}")
-                })?;
-            }
             "--" => {
                 files.extend(it.cloned());
                 break;
