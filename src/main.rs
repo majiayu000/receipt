@@ -74,7 +74,13 @@ fn main() -> ExitCode {
 }
 
 fn read(path: &str) -> Result<String> {
-    std::fs::read_to_string(path).with_context(|| format!("read transcript {path}"))
+    let mut raw =
+        std::fs::read_to_string(path).with_context(|| format!("read transcript {path}"))?;
+    // Some UTF-8 exports include a file marker before the first JSONL record.
+    if raw.starts_with('\u{feff}') {
+        raw.remove(0);
+    }
+    Ok(raw)
 }
 
 fn hook() -> Result<ExitCode> {
