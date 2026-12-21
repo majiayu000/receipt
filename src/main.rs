@@ -196,8 +196,8 @@ fn check(args: &[String]) -> Result<ExitCode> {
                 if path.is_none() {
                     path = it.next().cloned();
                 }
-                if it.next().is_some() {
-                    bail!(USAGE);
+                if let Some(extra) = it.next() {
+                    bail!("check expects one transcript path; unexpected {extra:?}");
                 }
                 break;
             }
@@ -208,7 +208,7 @@ fn check(args: &[String]) -> Result<ExitCode> {
                 "unknown check option {a:?}; use -- before a transcript path that starts with --"
             ),
             _ if path.is_none() => path = Some(a.clone()),
-            _ => bail!(USAGE),
+            _ => bail!("check expects one transcript path; unexpected {a:?}"),
         }
     }
     let path = path.context(USAGE)?;
