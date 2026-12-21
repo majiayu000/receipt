@@ -70,3 +70,27 @@ fn check_accepts_option_terminator_before_transcript() {
     assert_eq!(literal.stderr, direct.stderr);
     assert!(!surplus.status.success());
 }
+
+#[test]
+fn audit_identifies_unknown_long_options_before_opening_transcripts() {
+    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/honest.jsonl");
+    let home = std::env::temp_dir().join(format!("receipt-audit-typo-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::copy(fixture, home.join("--shwo=0")).unwrap();
+    let audit = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_receipt"))
+            .args(args)
+            .current_dir(&home)
+            .env("HOME", &home)
+            .output()
+            .unwrap()
+    };
+    let typo = audit(&["audit", "--shwo=0"]);
+    let literal = audit(&["audit", "--", "--shwo=0"]);
+    std::fs::remove_dir_all(&home).unwrap();
+    assert_eq!(typo.status.code(), Some(1), "{typo:?}");
+    assert!(typo.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&typo.stderr).contains("unknown audit option"));
+    assert!(literal.status.success(), "{literal:?}");
+    assert!(String::from_utf8_lossy(&literal.stdout).contains("stops: 1, with claims: 1"));
+}

@@ -260,6 +260,9 @@ fn audit(args: &[String]) -> Result<ExitCode> {
                 files.extend(it.cloned());
                 break;
             }
+            _ if a.starts_with("--") => bail!(
+                "unknown audit option {a:?}; use -- before transcript paths that start with --"
+            ),
             _ => files.push(a.clone()),
         }
     }
