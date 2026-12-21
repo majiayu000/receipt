@@ -1,7 +1,7 @@
 //! receipt CLI.
 //!
 //!   receipt hook                        Stop / SubagentStop hook for Claude Code and Codex (hook JSON on stdin)
-//!   receipt check <transcript> [--message TEXT]
+//!   receipt check [--message TEXT] [--] <transcript>
 //!                                       report claims and verdicts; exit 1 if any claim would block
 //!   receipt audit [--show N] [--] <transcript>...
 //!                                       replay every stop of past sessions: what would have been blocked
@@ -21,13 +21,14 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage: receipt hook
        receipt record
-       receipt check <transcript.jsonl> [--message TEXT]
+       receipt check [--message TEXT] [--] <transcript.jsonl>
        receipt audit [--show N] [--] <transcript.jsonl>...
        receipt install [--codex] [--project DIR] [--dry-run]";
 
-const CHECK_HELP: &str = "usage: receipt check <transcript.jsonl> [--message TEXT]
+const CHECK_HELP: &str = "usage: receipt check [--message TEXT] [--] <transcript.jsonl>
 Report the verdict for each completion claim in the final message.
-Use --message to check a different message against the same transcript.";
+Use --message to check a different message against the same transcript.
+Use -- before the transcript path to stop parsing options.";
 
 const AUDIT_HELP: &str = "usage: receipt audit [--show N] [--] <transcript.jsonl>...
 Summarize all turn-final messages across the supplied transcripts.
@@ -191,6 +192,15 @@ fn check(args: &[String]) -> Result<ExitCode> {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--message" => message = Some(it.next().context("--message needs a value")?.clone()),
+            "--" => {
+                if path.is_none() {
+                    path = it.next().cloned();
+                }
+                if it.next().is_some() {
+                    bail!(USAGE);
+                }
+                break;
+            }
             _ if path.is_none() => path = Some(a.clone()),
             _ => bail!(USAGE),
         }
