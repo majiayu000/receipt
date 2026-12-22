@@ -205,14 +205,16 @@ fn run(mut command: String, input: &Value, failed_event: bool) -> Recorded {
     } else {
         ("unknown", None)
     };
+    // Keep the last matching lines in their original order without allocating
+    // summaries that would immediately be discarded.
     let mut summary: Vec<String> = output
         .lines()
+        .rev()
         .filter(|l| SUMMARY.is_match(l))
+        .take(SUMMARY_LINES)
         .map(|l| l.trim().chars().take(200).collect())
         .collect();
-    if summary.len() > SUMMARY_LINES {
-        summary.drain(..summary.len() - SUMMARY_LINES);
-    }
+    summary.reverse();
     Recorded::Run {
         command,
         outcome: outcome.to_string(),
