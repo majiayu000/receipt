@@ -289,7 +289,11 @@ fn audit(args: &[String]) -> Result<ExitCode> {
                 continue;
             }
             with_claims += 1;
-            let findings = checker.check_transcript(&claims, &lines[..upto].join("\n"))?;
+            // Each line is a slice of raw. Borrow the prefix ending at the
+            // last selected line rather than copying it for every turn.
+            let last = lines[upto - 1];
+            let end = last.as_ptr() as usize - raw.as_ptr() as usize + last.len();
+            let findings = checker.check_transcript(&claims, &raw[..end])?;
             for f in &findings {
                 *verdicts
                     .entry((f.claim.kind, f.verdict.label()))
@@ -326,3 +330,6 @@ fn audit(args: &[String]) -> Result<ExitCode> {
     }
     Ok(ExitCode::SUCCESS)
 }
+
+#[cfg(test)]
+mod audit_prefix_test;
