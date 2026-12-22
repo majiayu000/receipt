@@ -248,9 +248,12 @@ fn check(args: &[String]) -> Result<ExitCode> {
 fn audit(args: &[String]) -> Result<ExitCode> {
     let mut show = 20;
     let mut files = vec![];
-    let mut it = args.iter();
+    let mut it = args.iter().peekable();
     while let Some(a) = it.next() {
         let value = if a == "--show" {
+            if it.peek().is_some_and(|value| value.starts_with("--")) {
+                bail!("--show needs a number");
+            }
             Some(it.next().context("--show needs a number")?.as_str())
         } else {
             a.strip_prefix("--show=")
