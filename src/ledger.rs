@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -296,7 +297,12 @@ pub fn session(
                 exit,
                 summary,
             } => {
-                let recorded = markers.output_failures(command, &summary.join("\n"));
+                let output = match summary.as_slice() {
+                    [] => Cow::Borrowed(""),
+                    [line] => Cow::Borrowed(line.as_str()),
+                    _ => Cow::Owned(summary.join("\n")),
+                };
+                let recorded = markers.output_failures(command, &output);
                 let (outcome, output_failures) = match outcome.as_str() {
                     "ok" => (Outcome::Ok, recorded),
                     "failed" => (Outcome::Failed(*exit), recorded),
