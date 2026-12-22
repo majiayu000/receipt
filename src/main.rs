@@ -266,13 +266,13 @@ fn audit(args: &[String]) -> Result<ExitCode> {
         }
         match a.as_str() {
             "--" => {
-                files.extend(it.cloned());
+                files.extend(it);
                 break;
             }
             _ if a.starts_with("--") => bail!(
                 "unknown audit option {a:?}; use -- before transcript paths that start with --"
             ),
-            _ => files.push(a.clone()),
+            _ => files.push(a),
         }
     }
     if files.is_empty() {
@@ -282,7 +282,7 @@ fn audit(args: &[String]) -> Result<ExitCode> {
     let (mut stops, mut with_claims, mut blocked, mut warned, mut relayed) = (0, 0, 0, 0, 0);
     let mut verdicts: BTreeMap<(&str, &str), usize> = BTreeMap::new();
     let mut listed = vec![];
-    for file in &files {
+    for file in files {
         let raw = read(file)?;
         let lines: Vec<&str> = raw.lines().collect();
         for (upto, text) in transcript::turn_finals(&lines).1 {
