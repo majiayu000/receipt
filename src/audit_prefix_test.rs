@@ -48,3 +48,20 @@ fn audit_does_not_copy_crlf_evidence_prefix() {
     assert!(status.unwrap() == std::process::ExitCode::SUCCESS);
     assert_eq!(COPIES.with(Cell::get), 0, "audit copied evidence prefix");
 }
+
+#[test]
+fn check_does_not_copy_message_before_path_validation() {
+    let size = 131_071;
+    let message = "x".repeat(size);
+    for args in [
+        vec!["--message".to_owned(), message.clone()],
+        vec![format!("--message={message}")],
+    ] {
+        COPIES.with(|copies| copies.set(0));
+        TARGET.with(|target| target.set(size));
+        let result = super::check(&args);
+        TARGET.with(|target| target.set(0));
+        assert_eq!(result.unwrap_err().to_string(), super::USAGE);
+        assert_eq!(COPIES.with(Cell::get), 0, "check copied the message");
+    }
+}

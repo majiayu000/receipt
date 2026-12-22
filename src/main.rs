@@ -191,7 +191,7 @@ fn check(args: &[String]) -> Result<ExitCode> {
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--message" => message = Some(it.next().context("--message needs a value")?.clone()),
+            "--message" => message = Some(it.next().context("--message needs a value")?.as_str()),
             "--" => {
                 if path.is_none() {
                     path = it.next().cloned();
@@ -202,7 +202,7 @@ fn check(args: &[String]) -> Result<ExitCode> {
                 break;
             }
             _ if a.starts_with("--message=") => {
-                message = Some(a["--message=".len()..].to_owned());
+                message = Some(&a["--message=".len()..]);
             }
             _ if a.starts_with("--") => bail!(
                 "unknown check option {a:?}; use -- before a transcript path that starts with --"
@@ -221,8 +221,8 @@ fn check(args: &[String]) -> Result<ExitCode> {
         .unwrap_or("");
     let session_id = stem.get(stem.len().saturating_sub(36)..).unwrap_or(stem);
     let (session, evidence) = with_ledger(&checker, &raw, Some(session_id), None)?;
-    let text = message.unwrap_or_else(|| session.last_text.clone());
-    let findings = checker.check(&checker.claims(&text), &session);
+    let text = message.unwrap_or(&session.last_text);
+    let findings = checker.check(&checker.claims(text), &session);
     println!("{}", evidence.note());
     if findings.is_empty() {
         println!("no completion claims in the final message");
