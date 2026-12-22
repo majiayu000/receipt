@@ -65,3 +65,32 @@ fn check_does_not_copy_message_before_path_validation() {
         assert_eq!(COPIES.with(Cell::get), 0, "check copied the message");
     }
 }
+
+#[test]
+fn audit_does_not_copy_each_path_argument() {
+    let prefix = std::env::temp_dir().join(format!("receipt-audit-paths-{}-", std::process::id()));
+    let mut path = prefix.to_str().unwrap().to_owned();
+    path.push_str(&"x".repeat(251 - path.len()));
+    std::fs::write(&path, "").unwrap();
+    let measure = |count, terminated| {
+        let mut args = vec![];
+        if terminated {
+            args.push("--".to_owned());
+        }
+        args.extend(std::iter::repeat_n(path.clone(), count));
+        COPIES.with(|copies| copies.set(0));
+        TARGET.with(|target| target.set(path.len()));
+        let status = audit(&args);
+        TARGET.with(|target| target.set(0));
+        assert!(status.unwrap() == std::process::ExitCode::SUCCESS);
+        COPIES.with(Cell::get)
+    };
+    let observed = [
+        (measure(1, false), measure(32, false)),
+        (measure(1, true), measure(32, true)),
+    ];
+    std::fs::remove_file(path).unwrap();
+    for (single, many) in observed {
+        assert_eq!(many, single, "audit copied each path argument");
+    }
+}
