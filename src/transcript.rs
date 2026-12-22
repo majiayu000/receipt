@@ -169,8 +169,15 @@ impl Markers {
 
 /// Edits that cannot change what a check verifies: documentation, and scratch files outside any project.
 pub fn non_code(path: &str) -> bool {
-    let p = path.to_ascii_lowercase();
-    DOC_EXT.iter().any(|e| p.ends_with(e)) || SCRATCH_DIRS.iter().any(|d| p.starts_with(d))
+    let bytes = path.as_bytes();
+    DOC_EXT.iter().any(|ext| {
+        bytes.len() >= ext.len()
+            && bytes[bytes.len() - ext.len()..].eq_ignore_ascii_case(ext.as_bytes())
+    }) || SCRATCH_DIRS.iter().any(|dir| {
+        bytes
+            .get(..dir.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(dir.as_bytes()))
+    })
 }
 
 /// A Bash edit is non-code when every file it names is.
