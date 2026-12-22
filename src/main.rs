@@ -305,7 +305,7 @@ fn audit(args: &[String]) -> Result<ExitCode> {
             if findings.iter().any(|f| f.blocks) {
                 blocked += 1;
                 if listed.len() < show {
-                    listed.push((format!("{file}:{upto}"), findings));
+                    listed.push((file, upto, findings));
                 }
             } else if findings.iter().any(|f| f.verdict != Verdict::Supported) {
                 warned += 1;
@@ -313,10 +313,16 @@ fn audit(args: &[String]) -> Result<ExitCode> {
             }
         }
     }
-    for (place, findings) in &listed {
-        println!("{place}");
+    for (file, upto, findings) in &listed {
+        println!("{file}:{upto}");
         for f in findings.iter().filter(|f| f.blocks) {
-            let claim: String = f.claim.text.chars().take(100).collect();
+            let end = f
+                .claim
+                .text
+                .char_indices()
+                .nth(100)
+                .map_or(f.claim.text.len(), |(i, _)| i);
+            let claim = &f.claim.text[..end];
             println!(
                 "  [{}] {} \"{claim}\" — {}",
                 f.claim.kind,
