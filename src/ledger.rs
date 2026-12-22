@@ -162,26 +162,28 @@ fn run(mut command: String, input: &Value, failed_event: bool) -> Recorded {
     }
     let response = input.get("tool_response").unwrap_or(&Value::Null);
     let output = if failed_event {
-        input
-            .get("error")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string()
+        Cow::Borrowed(input.get("error").and_then(Value::as_str).unwrap_or(""))
     } else {
         match response {
-            Value::String(t) => t.clone(),
-            Value::Object(o) => [
-                "stdout",
-                "stderr",
-                "output",
-                "aggregated_output",
-                "formatted_output",
-            ]
-            .iter()
-            .filter_map(|k| o.get(*k).and_then(Value::as_str))
-            .collect::<Vec<_>>()
-            .join("\n"),
-            _ => String::new(),
+            Value::String(t) => Cow::Borrowed(t.as_str()),
+            Value::Object(o) => {
+                let fields = [
+                    "stdout",
+                    "stderr",
+                    "output",
+                    "aggregated_output",
+                    "formatted_output",
+                ]
+                .iter()
+                .filter_map(|k| o.get(*k).and_then(Value::as_str))
+                .collect::<Vec<_>>();
+                match fields.as_slice() {
+                    [] => Cow::Borrowed(""),
+                    [field] => Cow::Borrowed(*field),
+                    _ => Cow::Owned(fields.join("\n")),
+                }
+            }
+            _ => Cow::Borrowed(""),
         }
     };
     let number = |k: &str| response.get(k).and_then(Value::as_i64);
