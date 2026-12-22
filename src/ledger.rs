@@ -228,13 +228,17 @@ pub fn load(session_id: &str) -> Result<Option<Vec<Entry>>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e).with_context(|| format!("read {}", path.display())),
     };
-    let lines: Vec<&str> = raw.lines().filter(|l| !l.trim().is_empty()).collect();
+    let mut lines = raw
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .enumerate()
+        .peekable();
     let mut entries = vec![];
-    for (n, line) in lines.iter().enumerate() {
+    while let Some((n, line)) = lines.next() {
         match serde_json::from_str(line) {
             Ok(e) => entries.push(e),
             // A hook may still be appending the last line.
-            Err(_) if n + 1 == lines.len() => {}
+            Err(_) if lines.peek().is_none() => {}
             Err(e) => {
                 return Err(e)
                     .with_context(|| format!("{}:{} is not a ledger entry", path.display(), n + 1))
