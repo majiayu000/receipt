@@ -7,12 +7,17 @@ use std::process::ExitCode;
 
 pub fn run(args: &[String]) -> Result<ExitCode> {
     let (mut codex, mut dry_run, mut project) = (false, false, None);
-    let mut it = args.iter();
+    let mut it = args.iter().peekable();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--codex" => codex = true,
             "--dry-run" => dry_run = true,
             "--project" => {
+                if it.peek().is_some_and(|value| {
+                    matches!(value.as_str(), "--project" | "--dry-run" | "--codex")
+                }) {
+                    bail!("--project needs a directory");
+                }
                 project = Some(PathBuf::from(
                     it.next().context("--project needs a directory")?,
                 ))
