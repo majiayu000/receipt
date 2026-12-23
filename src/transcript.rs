@@ -3,6 +3,7 @@
 //! Only what the checker needs is kept: commands with their outcome, and file edits.
 //! Command output is scanned for failure markers while parsing and then dropped.
 
+mod audit_host;
 mod user_prompt;
 
 use anyhow::{Context, Result};
@@ -675,13 +676,14 @@ pub fn codex_command(v: Option<&Value>) -> String {
 /// Turn-final assistant messages, each with the number of transcript lines up to it.
 /// Used by the eval and replay tools to look at every stop of a past session.
 pub fn turn_finals(lines: &[&str]) -> (&'static str, Vec<(usize, String)>) {
-    let codex = lines.iter().take(5).any(|l| l.contains("\"payload\""));
+    let mut codex = false;
     let mut out = vec![];
     let mut last: Option<(usize, String)> = None;
     for (i, line) in lines.iter().enumerate() {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
             continue;
         };
+        codex |= audit_host::is_codex(&v);
         if codex {
             if v.pointer("/payload/type").and_then(Value::as_str) == Some("task_complete") {
                 if let Some(t) = v
