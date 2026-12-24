@@ -228,15 +228,18 @@ pub fn executed(command: &str) -> Vec<String> {
             continue;
         }
         // A wrapper script handed a command (`python3 gpulock.py cargo test`) runs that command.
-        let tokens: Vec<&str> = seg.split_whitespace().collect();
-        if tokens.len() > 2
-            && SCRIPT_RUNNER.is_match(tokens[0])
-            && SCRIPT_FILE.is_match(tokens[1])
-            && LAUNCHERS.contains(&tokens[2])
+        let mut tokens = seg.split_whitespace();
+        if let (Some(runner), Some(script), Some(launcher)) =
+            (tokens.next(), tokens.next(), tokens.next())
         {
-            let rest = seg.find(tokens[2]).map_or("", |i| &seg[i..]);
-            out.extend(executed(rest));
-            continue;
+            if SCRIPT_RUNNER.is_match(runner)
+                && SCRIPT_FILE.is_match(script)
+                && LAUNCHERS.contains(&launcher)
+            {
+                let rest = seg.find(launcher).map_or("", |i| &seg[i..]);
+                out.extend(executed(rest));
+                continue;
+            }
         }
         if seg.is_empty() || READER.is_match(seg) {
             continue;
