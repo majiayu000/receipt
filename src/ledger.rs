@@ -190,11 +190,14 @@ fn run(mut command: String, input: &Value, failed_event: bool) -> Recorded {
         ("failed", code)
     } else if response.get("interrupted").and_then(Value::as_bool) == Some(true) {
         ("failed", None)
-    } else if response.get("backgroundTaskId").is_some() {
+    } else if response
+        .get("backgroundTaskId")
+        .is_some_and(|id| !id.is_null())
+    {
         ("pending", None)
     } else if let Some(code) = number("exit_code").or_else(|| number("exitCode")) {
         (if code == 0 { "ok" } else { "failed" }, Some(code))
-    } else if response.get("stdout").is_some() {
+    } else if response.get("stdout").and_then(Value::as_str).is_some() {
         // Claude Code reports a non-zero exit as PostToolUseFailure, so this one exited 0.
         ("ok", Some(0))
     } else if let Some(code) = EXIT_IN_TEXT
