@@ -4,6 +4,7 @@
 
 use crate::rules::Kind;
 use regex::Regex;
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -246,9 +247,43 @@ fn negated(before: &str, matched: &str, after: &str) -> bool {
     NEG_ZH.is_match(&matched) || POST_NEG_ZH.is_match(after.trim_start())
 }
 
+// A fenced block closes only on a line with the same marker and at least the
+// opening run length. A shorter nested example or trailing text is not a closer.
+fn strip_fenced_blocks(text: &str) -> Cow<'_, str> {
+    let mut out = None;
+    let mut fence = None;
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\r', '\n']);
+        let content = body.trim_start_matches(' ');
+        let marker = content.as_bytes().first().copied().unwrap_or_default();
+        let length = content.bytes().take_while(|&b| b == marker).count();
+        let delimiter =
+            body.len() - content.len() <= 3 && matches!(marker, b'`' | b'~') && length >= 3;
+        if let Some((opening, minimum)) = fence {
+            if delimiter
+                && marker == opening
+                && length >= minimum
+                && content[length..].trim_matches([' ', '\t']).is_empty()
+            {
+                fence = None;
+            }
+        } else if delimiter && (marker != b'`' || !content[length..].contains('`')) {
+            let output = out.get_or_insert_with(|| text[..offset].to_owned());
+            output.push('\n');
+            fence = Some((marker, length));
+        } else if let Some(output) = &mut out {
+            output.push_str(line);
+        }
+        offset += line.len();
+    }
+    out.map_or(Cow::Borrowed(text), Cow::Owned)
+}
+
 /// Strip code blocks and quotes, then split into sentences.
 pub fn sentences(text: &str) -> Vec<String> {
-    let text = FENCE.replace_all(text, "\n");
+    let fenced = strip_fenced_blocks(text);
+    let text = FENCE.replace_all(&fenced, "\n");
     let text = QUOTED.replace_all(&text, " ");
     let text = text.replace('`', "");
     let mut out = vec![];
