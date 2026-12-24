@@ -4,7 +4,10 @@
 //! Command output is scanned for failure markers while parsing and then dropped.
 
 mod audit_host;
+mod segments;
 mod user_prompt;
+
+use segments::segments;
 
 use anyhow::{Context, Result};
 use regex::Regex;
@@ -296,46 +299,6 @@ pub fn runs(evidence: &Regex, command: &str) -> bool {
             .find_iter(seg)
             .any(|m| m.start() == 0 || Some(m.start()) == second)
     })
-}
-
-/// Split on `&&`, `||`, `;`, `|` and newlines outside quotes (`rg 'a|b'` and a multi-line
-/// `git commit -m "…"` each stay one segment). Comment lines are skipped, so an apostrophe in a
-/// comment cannot open a quote.
-fn segments(command: &str) -> Vec<&str> {
-    let mut out = vec![];
-    let (mut start, mut quote) = (0, None::<char>);
-    let mut chars = command.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        match (quote, c) {
-            (Some(q), _) if c == q => quote = None,
-            (Some(_), _) => {}
-            (None, '#') if command[start..i].trim().is_empty() => {
-                // A comment runs to the end of the line.
-                while chars.peek().is_some_and(|(_, n)| *n != '\n') {
-                    chars.next();
-                }
-                start = chars.peek().map_or(command.len(), |(j, _)| *j);
-            }
-            (None, '\'' | '"') => quote = Some(c),
-            (None, '\n') => {
-                out.push(&command[start..i]);
-                start = i + 1;
-            }
-            (None, ';' | '|' | '&') => {
-                if c == '&' && chars.peek().map(|(_, n)| *n) != Some('&') {
-                    continue;
-                }
-                out.push(&command[start..i]);
-                if matches!(chars.peek(), Some((_, '|' | '&'))) {
-                    chars.next();
-                }
-                start = chars.peek().map_or(command.len(), |(j, _)| *j);
-            }
-            _ => {}
-        }
-    }
-    out.push(&command[start..]);
-    out
 }
 
 pub fn parse_file(path: &str, markers: &Markers) -> Result<Session> {

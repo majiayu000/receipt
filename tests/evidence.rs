@@ -141,3 +141,94 @@ fn later_clean_run_replaces_failed_output_evidence() {
         assert_verdict(&checker, &raw, "Build succeeds.", Verdict::Supported);
     }
 }
+
+#[test]
+fn escaped_shell_delimiters_are_not_run_evidence() {
+    let checker = Checker::new(&Config::default()).unwrap();
+    for command in [
+        r#"echo "quoted \"; cargo test""#,
+        r"echo quoted\; cargo test",
+        r"echo quoted\| cargo test",
+        r"echo quoted\&\& cargo test",
+    ] {
+        for raw in transcripts(command, "printed sample", 0) {
+            assert_verdict(&checker, &raw, "Tests pass.", Verdict::Unsupported);
+        }
+    }
+}
+
+#[test]
+fn inline_shell_comments_are_not_run_evidence() {
+    let checker = Checker::new(&Config::default()).unwrap();
+    for command in [
+        "echo example # note; cargo test",
+        "echo example; # note && cargo test",
+        "echo example # it's a note | cargo test",
+        "echo example # note; cargo test\necho done",
+        "echo example&# note; cargo test",
+    ] {
+        for raw in transcripts(command, "printed sample", 0) {
+            assert_verdict(&checker, &raw, "Tests pass.", Verdict::Unsupported);
+        }
+    }
+}
+
+#[test]
+fn escaped_and_quoted_hashes_preserve_real_commands() {
+    let checker = Checker::new(&Config::default()).unwrap();
+    for command in [
+        "echo foo#bar; cargo test",
+        r"echo \#note; cargo test",
+        r"echo foo\ #bar; cargo test",
+        r#"echo "note # here"; cargo test"#,
+        "echo '#'\ncargo test",
+        "echo note # it's a comment; echo another\ncargo test",
+        "echo note&# it's a comment\ncargo test",
+        r"echo name\&#tag; cargo test",
+        "echo name 2>&1; cargo test",
+        r"echo 'single quoted slash\'; cargo test",
+        r#"echo "quoted \\\"mark"; cargo test"#,
+    ] {
+        for raw in transcripts(command, "test result: ok. 1 passed; 0 failed", 0) {
+            assert_verdict(&checker, &raw, "Tests pass.", Verdict::Supported);
+        }
+    }
+}
+
+#[test]
+fn direct_evidence_respects_shell_lexical_boundaries() {
+    let test = regex::Regex::new(receipt::rules::kind("test").unwrap().evidence).unwrap();
+    let cases = [
+        (r#"echo "quoted \"; cargo test""#, false),
+        (r"echo quoted\; cargo test", false),
+        (r"echo quoted\| cargo test", false),
+        (r"echo quoted\&\& cargo test", false),
+        ("echo example # note; cargo test", false),
+        ("echo example; # note && cargo test", false),
+        ("echo example # it's a note | cargo test", false),
+        ("echo example # note; cargo test\necho done", false),
+        ("echo example&# note; cargo test", false),
+        ("echo \\\n# note; cargo test", false),
+        ("echo foo#bar; cargo test", true),
+        (r"echo \#note; cargo test", true),
+        (r"echo foo\ #bar; cargo test", true),
+        (r#"echo "note # here"; cargo test"#, true),
+        ("echo '#'\ncargo test", true),
+        ("echo note # it's a comment; echo another\ncargo test", true),
+        ("echo note&# it's a comment\ncargo test", true),
+        (r"echo name\&#tag; cargo test", true),
+        ("echo name 2>&1; cargo test", true),
+        ("cargo test 2>&1 # trailing context", true),
+        (r"echo 'single quoted slash\'; cargo test", true),
+        (r#"echo "quoted \\\"mark"; cargo test"#, true),
+        ("echo foo\\\n#bar; cargo test", true),
+        (r"echo quoted\\; cargo test", true),
+        (r#"echo "non-special \x"; cargo test"#, true),
+        ("cargo test # trailing context", true),
+    ];
+    let mismatches: Vec<_> = cases
+        .into_iter()
+        .filter(|(command, expected)| receipt::transcript::runs(&test, command) != *expected)
+        .collect();
+    assert!(mismatches.is_empty(), "mismatched: {mismatches:?}");
+}
