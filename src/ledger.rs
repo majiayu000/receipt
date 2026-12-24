@@ -11,7 +11,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
@@ -226,28 +226,51 @@ fn run(mut command: String, input: &Value, failed_event: bool) -> Recorded {
 /// The session's ledger, or `None` when nothing was recorded for it.
 pub fn load(session_id: &str) -> Result<Option<Vec<Entry>>> {
     let path = path(session_id)?;
-    let raw = match std::fs::read_to_string(&path) {
-        Ok(r) => r,
+    let file = match std::fs::File::open(&path) {
+        Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e).with_context(|| format!("read {}", path.display())),
     };
-    let mut lines = raw
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .enumerate()
-        .peekable();
+    let mut reader = BufReader::new(file);
+    let mut line = String::new();
     let mut entries = vec![];
-    while let Some((n, line)) = lines.next() {
-        match serde_json::from_str(line) {
+    let mut ordinal = 0;
+    let mut malformed = None;
+    let mut interior = false;
+    loop {
+        line.clear();
+        if reader
+            .read_line(&mut line)
+            .with_context(|| format!("read {}", path.display()))?
+            == 0
+        {
+            break;
+        }
+        // Match str::lines: strip LF and its optional preceding CR.
+        let record = line
+            .strip_suffix('\n')
+            .map(|s| s.strip_suffix('\r').unwrap_or(s))
+            .unwrap_or(&line);
+        if record.trim().is_empty() {
+            continue;
+        }
+        ordinal += 1;
+        if malformed.is_some() {
+            // A later nonblank line means the first malformed record was
+            // not an in-progress tail. Keep reading to preserve read/UTF-8
+            // errors from the remainder of the file.
+            interior = true;
+            continue;
+        }
+        match serde_json::from_str(record) {
             Ok(e) => entries.push(e),
-            // A hook may still be appending the last line.
-            Err(_) if lines.peek().is_none() => {}
-            Err(e) => {
-                return Err(e)
-                    .with_context(|| format!("{}:{} is not a ledger entry", path.display(), n + 1))
-            }
+            Err(e) => malformed = Some((ordinal, e)),
         }
     }
+    if let Some((n, e)) = malformed.filter(|_| interior) {
+        return Err(e).with_context(|| format!("{}:{} is not a ledger entry", path.display(), n));
+    }
+    // A hook may still be appending the last nonblank line.
     Ok(Some(entries))
 }
 
