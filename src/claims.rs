@@ -222,14 +222,24 @@ fn is_question(s: &str) -> bool {
 }
 
 fn negated(before: &str, matched: &str, after: &str) -> bool {
-    let words: Vec<&str> = before.split_whitespace().collect();
-    let tail_words = words[words.len().saturating_sub(4)..].join(" ");
+    // Only the last four words and six Unicode characters affect this decision.
+    // Preserve normalized word spacing without collecting the entire prefix.
+    let mut words = [""; 4];
+    let mut start = words.len();
+    for word in before.split_whitespace().rev().take(words.len()) {
+        start -= 1;
+        words[start] = word;
+    }
+    let tail_words = words[start..].join(" ");
     if NEG_EN.is_match(&tail_words) {
         return true;
     }
-    let chars: Vec<char> = before.trim_end().chars().collect();
-    let tail_chars: String = chars[chars.len().saturating_sub(6)..].iter().collect();
-    let tail_chars = NEG_ZH_OK.replace_all(&tail_chars, "");
+    let before = before.trim_end();
+    let tail_chars = before
+        .char_indices()
+        .nth_back(5)
+        .map_or(before, |(start, _)| &before[start..]);
+    let tail_chars = NEG_ZH_OK.replace_all(tail_chars, "");
     if NEG_ZH.is_match(&tail_chars) {
         return true;
     }
