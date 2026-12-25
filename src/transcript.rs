@@ -476,8 +476,8 @@ impl Parser<'_> {
         } else {
             Outcome::Ok
         };
-        let command = self.run_mut(idx).command.clone();
-        let output_failures = self.markers.output_failures(&command, &out);
+        let markers = self.markers;
+        let output_failures = markers.output_failures(&self.run_mut(idx).command, &out);
         let r = self.run_mut(idx);
         r.outcome = outcome;
         r.output_failures = output_failures;
