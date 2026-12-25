@@ -295,7 +295,12 @@ pub fn sentences(text: &str) -> Vec<String> {
     let fenced = strip_fenced_blocks(text);
     let text = FENCE.replace_all(&fenced, "\n");
     let text = QUOTED.replace_all(&text, " ");
-    let text = text.replace('`', "");
+    // Most reports have no inline code markers; retain the borrowed text.
+    let text = if text.contains('`') {
+        Cow::Owned(text.replace('`', ""))
+    } else {
+        text
+    };
     let mut out = vec![];
     for line in text.lines() {
         // The current sentence is a contiguous slice of the preprocessed line.
