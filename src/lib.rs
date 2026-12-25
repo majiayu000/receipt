@@ -123,7 +123,8 @@ impl Checker {
             for extra in cfg.evidence.get(k.name).into_iter().flatten() {
                 Regex::new(extra)
                     .with_context(|| format!("evidence regex for {}: {extra}", k.name))?;
-                src = format!("{src}|{extra}");
+                src.push('|');
+                src.push_str(extra);
             }
             evidence
                 .push(Regex::new(&src).with_context(|| format!("evidence regex for {}", k.name))?);
