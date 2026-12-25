@@ -131,12 +131,11 @@ pub fn record(input: &Value) -> Result<()> {
         }
     } else if tool == "apply_patch" {
         let text = tool_input.to_string();
-        let files: Vec<&str> = PATCH_FILE
+        let mut files = PATCH_FILE
             .captures_iter(&text)
-            .map(|c| c.get(1).unwrap().as_str().trim())
-            .collect();
+            .map(|c| c.get(1).unwrap().as_str().trim());
         Recorded::Edit {
-            doc_only: !files.is_empty() && files.iter().all(|f| non_code(f)),
+            doc_only: files.next().is_some_and(non_code) && files.all(non_code),
         }
     } else {
         return Ok(());
