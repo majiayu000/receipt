@@ -173,27 +173,45 @@ fn command_prefix(command: &str) -> &str {
 
 fn run(command: String, input: &Value, failed_event: bool) -> Recorded {
     let response = input.get("tool_response").unwrap_or(&Value::Null);
+    // A directly supplied response needs no owned copy. Only multiple text
+    // fields require concatenation to preserve the original newline boundary.
     let output = if failed_event {
-        input
-            .get("error")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string()
+        Cow::Borrowed(input.get("error").and_then(Value::as_str).unwrap_or(""))
     } else {
         match response {
-            Value::String(t) => t.clone(),
-            Value::Object(o) => [
-                "stdout",
-                "stderr",
-                "output",
-                "aggregated_output",
-                "formatted_output",
-            ]
-            .iter()
-            .filter_map(|k| o.get(*k).and_then(Value::as_str))
-            .collect::<Vec<_>>()
-            .join("\n"),
-            _ => String::new(),
+            Value::String(t) => Cow::Borrowed(t.as_str()),
+            Value::Object(o) => {
+                let mut fields = [
+                    "stdout",
+                    "stderr",
+                    "output",
+                    "aggregated_output",
+                    "formatted_output",
+                ]
+                .iter()
+                .filter_map(|k| o.get(*k).and_then(Value::as_str));
+                match (fields.next(), fields.next()) {
+                    (Some(first), Some(second)) => {
+                        let mut joined = String::with_capacity(
+                            first.len()
+                                + second.len()
+                                + 1
+                                + fields.clone().map(|s| s.len() + 1).sum::<usize>(),
+                        );
+                        joined.push_str(first);
+                        joined.push('\n');
+                        joined.push_str(second);
+                        for field in fields {
+                            joined.push('\n');
+                            joined.push_str(field);
+                        }
+                        Cow::Owned(joined)
+                    }
+                    (Some(first), None) => Cow::Borrowed(first),
+                    _ => Cow::Borrowed(""),
+                }
+            }
+            _ => Cow::Borrowed(""),
         }
     };
     let number = |k: &str| response.get(k).and_then(Value::as_i64);
