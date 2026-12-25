@@ -339,9 +339,9 @@ fn push_sentence(out: &mut Vec<String>, cur: &str) {
     }
 }
 
-fn clauses(sentence: &str) -> Vec<&str> {
+// Consume each borrowed clause in order without collecting a slice index.
+fn clauses(sentence: &str) -> impl Iterator<Item = &str> {
     CLAUSE_SPLIT
         .split(sentence)
         .filter(|c| !c.trim().is_empty())
-        .collect()
 }
