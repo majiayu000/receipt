@@ -186,8 +186,8 @@ pub fn non_code(path: &str) -> bool {
 
 /// A Bash edit is non-code when every file it names is.
 fn bash_edit_non_code(command: &str) -> bool {
-    let files: Vec<&str> = FILE_TOKEN.find_iter(command).map(|m| m.as_str()).collect();
-    !files.is_empty() && files.iter().all(|f| non_code(f))
+    let mut files = FILE_TOKEN.find_iter(command).map(|m| m.as_str());
+    files.next().is_some_and(non_code) && files.all(non_code)
 }
 
 /// The commands a shell line actually executes, one per segment, each starting at its program.
