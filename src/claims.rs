@@ -298,22 +298,25 @@ pub fn sentences(text: &str) -> Vec<String> {
     let text = text.replace('`', "");
     let mut out = vec![];
     for line in text.lines() {
-        let mut cur = String::new();
+        // The current sentence is a contiguous slice of the preprocessed line.
+        // Allocate only its trimmed output, not a growing scratch string.
+        let mut start = 0;
         let mut chars = line.char_indices().peekable();
         while let Some((offset, c)) = chars.next() {
-            cur.push(c);
+            let next = offset + c.len_utf8();
             let end = match c {
                 '。' | '！' | '？' | '!' | '?' => true,
-                ';' | '；' => !adjacent_counts(&cur, &line[offset + c.len_utf8()..]),
+                ';' | '；' => !adjacent_counts(&line[start..next], &line[next..]),
                 // A period ends a sentence only before whitespace (keeps "v1.2" and "foo.rs" whole).
                 '.' => chars.peek().is_none_or(|(_, n)| n.is_whitespace()),
                 _ => false,
             };
             if end {
-                push_sentence(&mut out, &mut cur);
+                push_sentence(&mut out, &line[start..next]);
+                start = next;
             }
         }
-        push_sentence(&mut out, &mut cur);
+        push_sentence(&mut out, &line[start..]);
     }
     out
 }
@@ -329,12 +332,11 @@ fn adjacent_counts(left: &str, right: &str) -> bool {
     LEFT.is_match(left) && RIGHT.is_match(right)
 }
 
-fn push_sentence(out: &mut Vec<String>, cur: &mut String) {
+fn push_sentence(out: &mut Vec<String>, cur: &str) {
     let t = cur.trim();
     if !t.is_empty() {
         out.push(t.to_string());
     }
-    cur.clear();
 }
 
 fn clauses(sentence: &str) -> Vec<&str> {
