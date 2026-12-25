@@ -101,8 +101,16 @@ pub fn record(input: &Value) -> Result<()> {
 
     let step = if tool == "Bash" {
         let command = match tool_input.get("command").or_else(|| tool_input.get("cmd")) {
-            Some(Value::String(c)) => c.clone(),
-            other => codex_command(other),
+            Some(Value::String(c)) => command_prefix(c).to_owned(),
+            other => {
+                let command = codex_command(other);
+                let prefix = command_prefix(&command);
+                if prefix.len() == command.len() {
+                    command
+                } else {
+                    prefix.to_owned()
+                }
+            }
         };
         run(command, input, failed_event)
     } else if tool.starts_with("mcp__") {
@@ -156,10 +164,15 @@ pub fn record(input: &Value) -> Result<()> {
         .with_context(|| format!("append to {}", path.display()))
 }
 
-fn run(mut command: String, input: &Value, failed_event: bool) -> Recorded {
-    if command.chars().count() > COMMAND_CHARS {
-        command = command.chars().take(COMMAND_CHARS).collect();
-    }
+fn command_prefix(command: &str) -> &str {
+    let end = command
+        .char_indices()
+        .nth(COMMAND_CHARS)
+        .map_or(command.len(), |(i, _)| i);
+    &command[..end]
+}
+
+fn run(command: String, input: &Value, failed_event: bool) -> Recorded {
     let response = input.get("tool_response").unwrap_or(&Value::Null);
     let output = if failed_event {
         input
