@@ -624,13 +624,24 @@ pub fn codex_command(v: Option<&Value>) -> String {
     match v {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Array(a)) => {
-            let parts: Vec<&str> = a.iter().filter_map(Value::as_str).collect();
-            let shell = parts.first().is_some_and(|p| p.ends_with("sh"));
-            if shell && parts.len() >= 3 && parts[1].starts_with('-') {
-                parts[2..].join(" ")
-            } else {
-                parts.join(" ")
+            let parts = a.iter().filter_map(Value::as_str);
+            let mut probe = parts.clone();
+            let shell = probe.next().is_some_and(|p| p.ends_with("sh"))
+                && probe.next().is_some_and(|p| p.starts_with('-'))
+                && probe.next().is_some();
+            // Size the joined command without storing every borrowed argument.
+            let parts = parts.skip(if shell { 2 } else { 0 });
+            let (len, count) = parts.clone().fold((0usize, 0usize), |(len, count), part| {
+                (len + part.len(), count + 1)
+            });
+            let mut command = String::with_capacity(len + count.saturating_sub(1));
+            for (i, part) in parts.enumerate() {
+                if i != 0 {
+                    command.push(' ');
+                }
+                command.push_str(part);
             }
+            command
         }
         _ => String::new(),
     }
