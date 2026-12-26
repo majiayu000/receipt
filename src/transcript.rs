@@ -4,9 +4,11 @@
 //! Command output is scanned for failure markers while parsing and then dropped.
 
 mod audit_host;
+mod content_text;
 mod segments;
 mod user_prompt;
 
+use content_text::text_of;
 use segments::segments;
 
 use anyhow::{Context, Result};
@@ -360,18 +362,6 @@ struct Parser<'a> {
     pending: HashMap<String, usize>,
 }
 
-fn text_of(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Array(a) => a
-            .iter()
-            .filter_map(|b| b.get("text").and_then(Value::as_str))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        _ => String::new(),
-    }
-}
-
 impl Parser<'_> {
     fn push_run(&mut self, id: &str, command: String, outcome: Outcome, output: &str) -> usize {
         let output_failures = self.markers.output_failures(&command, output);
@@ -579,7 +569,7 @@ impl Parser<'_> {
             "AgentMessage" => {
                 let text = text_of(item.get("content").unwrap_or(&Value::Null));
                 if !text.trim().is_empty() {
-                    self.s.last_text = text;
+                    self.s.last_text = text.into_owned();
                 }
             }
             _ => {}
@@ -684,7 +674,7 @@ pub fn turn_finals(lines: &[&str]) -> (&'static str, Vec<(usize, String)>) {
                     .map(text_of)
                     .unwrap_or_default();
                 if !text.trim().is_empty() {
-                    last = Some((i + 1, text));
+                    last = Some((i + 1, text.into_owned()));
                 }
             }
             Some("user") if user_prompt::is_prompt(&v) => out.extend(last.take()),
