@@ -11,6 +11,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -332,15 +333,52 @@ pub fn session(
     transcript: &Session,
     markers: &Markers,
 ) -> Session {
-    let from_transcript = |id: &str, command: &str| {
-        transcript.steps.iter().rev().find_map(|s| match s {
-            Step::Run(r)
-                if (!id.is_empty() && r.id == id) || (id.is_empty() && r.command == command) =>
-            {
-                Some((r.outcome.clone(), r.output_failures.clone()))
+    // Known recorded outcomes need no transcript lookup. For short or recent
+    // lookups, a reverse scan is cheaper than building an index. Once scans
+    // have traversed several transcript lengths, index the newest runs by
+    // borrowed ID and command to bound repeated fallback work.
+    let mut scanned = 0usize;
+    let threshold = transcript.steps.len().saturating_mul(4).max(256);
+    let mut indexes = None;
+    let mut from_transcript = |id: &str, command: &str| {
+        if indexes.is_none() && scanned >= threshold {
+            let mut by_id = HashMap::new();
+            let mut by_command = HashMap::new();
+            for step in &transcript.steps {
+                if let Step::Run(r) = step {
+                    if !r.id.is_empty() {
+                        by_id.insert(r.id.as_str(), r);
+                    }
+                    by_command.insert(r.command.as_str(), r);
+                }
             }
-            _ => None,
-        })
+            indexes = Some((by_id, by_command));
+        }
+        let found = if let Some((by_id, by_command)) = &indexes {
+            if id.is_empty() {
+                by_command.get(command).copied()
+            } else {
+                by_id.get(id).copied()
+            }
+        } else {
+            let found = transcript
+                .steps
+                .iter()
+                .rev()
+                .enumerate()
+                .find_map(|(i, s)| match s {
+                    Step::Run(r)
+                        if (!id.is_empty() && r.id == id)
+                            || (id.is_empty() && r.command == command) =>
+                    {
+                        Some((i, r))
+                    }
+                    _ => None,
+                });
+            scanned = scanned.saturating_add(found.map_or(transcript.steps.len(), |(i, _)| i + 1));
+            found.map(|(_, r)| r)
+        };
+        found.map(|r| (r.outcome.clone(), r.output_failures.clone()))
     };
     let steps = entries
         .iter()
