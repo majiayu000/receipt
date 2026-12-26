@@ -165,15 +165,37 @@ impl Checker {
     }
 
     pub fn check(&self, claims: &[Claim], s: &Session) -> Vec<Finding> {
-        claims.iter().map(|c| self.check_one(c, s)).collect()
+        // A finding's verdict and explanation depend only on its kind and
+        // this session, not on the text of an individual claim. Keep the
+        // first result per enabled kind, while retaining every claim's text
+        // and order in the returned findings.
+        let mut first_by_kind: [Option<usize>; KINDS.len()] = [None; KINDS.len()];
+        let mut findings: Vec<Finding> = Vec::with_capacity(claims.len());
+        for claim in claims {
+            let i = self
+                .kinds
+                .iter()
+                .position(|k| k.name == claim.kind)
+                .expect("claim kind comes from this checker");
+            let finding = if let Some(first) = first_by_kind[i] {
+                let previous = &findings[first];
+                Finding {
+                    claim: claim.clone(),
+                    verdict: previous.verdict,
+                    detail: previous.detail.clone(),
+                    blocks: previous.blocks,
+                    relayed: previous.relayed,
+                }
+            } else {
+                first_by_kind[i] = Some(findings.len());
+                self.check_one(claim, s, i)
+            };
+            findings.push(finding);
+        }
+        findings
     }
 
-    fn check_one(&self, claim: &Claim, s: &Session) -> Finding {
-        let i = self
-            .kinds
-            .iter()
-            .position(|k| k.name == claim.kind)
-            .expect("claim kind comes from this checker");
+    fn check_one(&self, claim: &Claim, s: &Session, i: usize) -> Finding {
         let (kind, ev) = (self.kinds[i], &self.evidence[i]);
         let last = s
             .steps
