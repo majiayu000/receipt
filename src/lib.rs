@@ -329,14 +329,21 @@ impl Evidence {
 
 /// The message the agent receives when the stop is blocked.
 pub fn feedback(findings: &[Finding], evidence: Evidence) -> String {
-    let blocking: Vec<&Finding> = findings.iter().filter(|f| f.blocks).collect();
-    let n = blocking.len();
+    // Count all blocking findings, but keep only the prefix displayed below.
+    let mut listed = [None; MAX_LISTED];
+    let mut n = 0;
+    for f in findings.iter().filter(|f| f.blocks) {
+        if n < MAX_LISTED {
+            listed[n] = Some(f);
+        }
+        n += 1;
+    }
     let mut out = format!(
         "receipt: {n} claim{} in your final message {} no passing run in this session.\n",
         if n == 1 { "" } else { "s" },
         if n == 1 { "has" } else { "have" }
     );
-    for (i, f) in blocking.iter().take(MAX_LISTED).enumerate() {
+    for (i, f) in listed.into_iter().flatten().enumerate() {
         out.push_str(&format!(
             "{}. [{}] \"{}\" — {}: {}.\n",
             i + 1,
