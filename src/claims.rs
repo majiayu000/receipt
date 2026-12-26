@@ -150,12 +150,14 @@ impl Detector {
                         push(c.kind.name, clause);
                     }
                 }
-                for kind in if ci { vec![] } else { self.zh_items(clause) } {
-                    if !self.kinds.iter().any(|c| {
-                        c.kind.name == kind && c.veto.as_ref().is_some_and(|v| v.is_match(&s))
-                    }) {
-                        push(kind, clause);
-                    }
+                if !ci {
+                    self.zh_items(clause, |kind| {
+                        if !self.kinds.iter().any(|c| {
+                            c.kind.name == kind && c.veto.as_ref().is_some_and(|v| v.is_match(&s))
+                        }) {
+                            push(kind, clause);
+                        }
+                    });
                 }
             }
         }
@@ -177,8 +179,7 @@ impl Detector {
 
     /// Chinese verification claims, where one predicate completes an enumerated subject:
     /// "格式、严格 Clippy、release 测试编译均通过" claims format, lint and build.
-    fn zh_items(&self, clause: &str) -> Vec<&'static str> {
-        let mut out = vec![];
+    fn zh_items(&self, clause: &str, mut visit: impl FnMut(&'static str)) {
         let mut start = 0;
         for m in ZH_PRED.find_iter(clause) {
             let pred = ZH_PRED
@@ -209,10 +210,11 @@ impl Detector {
                     let (item_re, pred_re) = c.zh.as_ref()?;
                     (item_re.is_match(item.trim()) && pred_re.is_match(pred)).then_some(c.kind.name)
                 });
-                out.extend(kind);
+                if let Some(kind) = kind {
+                    visit(kind);
+                }
             }
         }
-        out
     }
 }
 
