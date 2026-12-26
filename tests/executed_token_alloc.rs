@@ -61,6 +61,15 @@ fn preserves_short_and_nonlauncher_commands() {
         ("python3 a.txt cargo test", vec!["python3 a.txt cargo test"]),
         ("node run.js npm test", vec!["npm test"]),
         (
+            "python3  检查cargo.py\t cargo test -q",
+            vec!["cargo test -q"],
+        ),
+        (
+            "/opt/go/bin/python3 gate.py go test ./...",
+            vec!["go test ./..."],
+        ),
+        ("bun gate.ts bun test", vec!["bun test"]),
+        (
             "bash helper.sh cargo test && go test ./...",
             vec!["cargo test", "go test ./..."],
         ),

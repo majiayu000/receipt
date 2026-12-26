@@ -236,7 +236,9 @@ pub fn executed(command: &str) -> Vec<String> {
                 && SCRIPT_FILE.is_match(script)
                 && LAUNCHERS.contains(&launcher)
             {
-                let rest = seg.find(launcher).map_or("", |i| &seg[i..]);
+                // The launcher name can also occur in the runner or script path.
+                let after_runner = seg[runner.len()..].trim_start();
+                let rest = after_runner[script.len()..].trim_start();
                 out.extend(executed(rest));
                 continue;
             }
