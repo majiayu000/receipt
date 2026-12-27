@@ -163,11 +163,22 @@ impl Markers {
         if output.is_empty() {
             return vec![];
         }
+        // Failure markers commonly overlap (a compiler diagnostic can also
+        // contradict test and lint claims). Parse the command only once, and
+        // only if a failure marker matches the output.
+        let mut segments = None;
         self.kinds
             .iter()
             .filter_map(|(name, ev, fail)| {
-                (fail.as_ref().is_some_and(|f| f.is_match(output)) && runs(ev, command))
-                    .then_some(*name)
+                if !fail.as_ref().is_some_and(|f| f.is_match(output)) {
+                    return None;
+                }
+                let matched = if command.starts_with("mcp__") {
+                    ev.is_match(command)
+                } else {
+                    runs_segments(ev, segments.get_or_insert_with(|| executed(command)))
+                };
+                matched.then_some(*name)
             })
             .collect()
     }
@@ -296,7 +307,11 @@ pub fn runs(evidence: &Regex, command: &str) -> bool {
     if command.starts_with("mcp__") {
         return evidence.is_match(command);
     }
-    executed(command).iter().any(|seg| {
+    runs_segments(evidence, &executed(command))
+}
+
+fn runs_segments(evidence: &Regex, segments: &[String]) -> bool {
+    segments.iter().any(|seg| {
         let program = seg.split_whitespace().next().unwrap_or("");
         let second = seg
             .find(char::is_whitespace)
