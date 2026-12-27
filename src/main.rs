@@ -123,11 +123,7 @@ fn hook() -> Result<ExitCode> {
     // or empty, detect claims directly from the parsed transcript instead.
     let claims = claims.unwrap_or_else(|| checker.claims(&session.last_text));
     let findings = checker.check(&claims, &session);
-    let missing: Vec<&Finding> = findings
-        .iter()
-        .filter(|f| f.verdict != Verdict::Supported)
-        .collect();
-    if missing.is_empty() {
+    if findings.iter().all(|f| f.verdict == Verdict::Supported) {
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -137,20 +133,40 @@ fn hook() -> Result<ExitCode> {
         return Ok(ExitCode::from(2));
     }
     // Blocked once already this cycle, or only warnings: tell the user, let the agent stop.
-    let kinds: Vec<String> = missing
-        .iter()
-        .map(|f| format!("{} ({})", f.claim.kind, f.verdict.label()))
-        .collect();
-    let lead = if already_continued {
-        "still unverified"
-    } else {
-        "unverified"
-    };
     println!(
         "{}",
-        json!({ "systemMessage": format!("receipt: {lead}: {}", kinds.join(", ")) })
+        json!({ "systemMessage": warning_text(&findings, already_continued) })
     );
     Ok(ExitCode::SUCCESS)
+}
+
+// Warning text for the non-blocking Stop hook response.
+fn warning_text(findings: &[Finding], already_continued: bool) -> String {
+    let prefix = if already_continued {
+        "receipt: still unverified: "
+    } else {
+        "receipt: unverified: "
+    };
+    let missing = findings.iter().filter(|f| f.verdict != Verdict::Supported);
+    // Each item adds " (" and ")" plus a separator, except the first.
+    // Allocate just the final message, not an intermediate string per finding.
+    let items_len = missing
+        .clone()
+        .map(|f| f.claim.kind.len() + f.verdict.label().len() + 5)
+        .sum::<usize>()
+        .saturating_sub(2);
+    let mut message = String::with_capacity(prefix.len() + items_len);
+    message.push_str(prefix);
+    for (i, f) in missing.enumerate() {
+        if i > 0 {
+            message.push_str(", ");
+        }
+        message.push_str(f.claim.kind);
+        message.push_str(" (");
+        message.push_str(f.verdict.label());
+        message.push(')');
+    }
+    message
 }
 
 /// PostToolUse / PostToolUseFailure: append the call to the run ledger. Prints nothing.
