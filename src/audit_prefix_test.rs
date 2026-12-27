@@ -8,12 +8,18 @@ thread_local! {
     static TARGET: Cell<usize> = const { Cell::new(0) };
     static COPIES: Cell<usize> = const { Cell::new(0) };
     static COUNT_REALLOCS: Cell<bool> = const { Cell::new(false) };
+    static COUNTS: Cell<Option<(usize, usize)>> = const { Cell::new(None) };
     static REALLOCS: Cell<usize> = const { Cell::new(0) };
 }
 
 struct Measure;
 unsafe impl GlobalAlloc for Measure {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let _ = COUNTS.try_with(|c| {
+            if let Some((requests, bytes)) = c.get() {
+                c.set(Some((requests + 1, bytes + layout.size())));
+            }
+        });
         if TARGET
             .try_with(|target| target.get() == layout.size())
             .unwrap_or(false)
@@ -172,4 +178,70 @@ fn audit_listing_does_not_grow_display_strings() {
     std::fs::remove_file(path).unwrap();
     eprintln!("audit display reallocations: hidden={hidden}, shown={shown}");
     assert_eq!(shown, hidden, "audit grew display strings");
+}
+
+fn warning_findings(n: usize) -> Vec<receipt::Finding> {
+    use receipt::{claims::Claim, Finding, Verdict};
+    (0..n)
+        .map(|i| Finding {
+            claim: Claim {
+                kind: ["test", "build", "commit", "lint"][i % 4],
+                text: format!("synthetic claim {i}"),
+            },
+            verdict: [
+                Verdict::Supported,
+                Verdict::Stale,
+                Verdict::Contradicted,
+                Verdict::Unsupported,
+                Verdict::Supported,
+            ][i % 5],
+            detail: String::from("fixture detail"),
+            blocks: i % 3 != 0,
+            relayed: i % 3 == 0,
+        })
+        .collect()
+}
+
+fn expected_warning(findings: &[receipt::Finding], continued: bool) -> String {
+    let lead = if continued {
+        "still unverified"
+    } else {
+        "unverified"
+    };
+    let kinds: Vec<String> = findings
+        .iter()
+        .filter(|f| f.verdict != receipt::Verdict::Supported)
+        .map(|f| format!("{} ({})", f.claim.kind, f.verdict.label()))
+        .collect();
+    format!("receipt: {lead}: {}", kinds.join(", "))
+}
+
+#[test]
+fn warning_does_not_allocate_per_missing_finding() {
+    let findings = warning_findings(8192);
+    for continued in [false, true] {
+        let expected = expected_warning(&findings, continued);
+        COUNTS.with(|c| c.set(Some((0, 0))));
+        let actual = super::warning_text(&findings, continued);
+        let (requests, bytes) = COUNTS.with(|c| c.replace(None).unwrap());
+        assert_eq!(actual, expected);
+        eprintln!(
+            "warning: output {} bytes, {requests} requests, {bytes} requested bytes",
+            actual.len()
+        );
+        assert_eq!((requests, bytes), (1, actual.len()));
+    }
+}
+
+#[test]
+fn warning_preserves_all_non_supported_findings_in_order() {
+    for n in [0, 1, 2, 3, 5, 6, 21, 1024] {
+        let findings = warning_findings(n);
+        for continued in [false, true] {
+            assert_eq!(
+                super::warning_text(&findings, continued),
+                expected_warning(&findings, continued)
+            );
+        }
+    }
 }
