@@ -108,11 +108,9 @@ fn hook() -> Result<ExitCode> {
         .context("hook input has no transcript_path")?;
 
     // The host's own copy of the final message is fresher than the transcript file.
-    let message = str_field("last_assistant_message").map(str::to_string);
-    if let Some(m) = &message {
-        if checker.claims(m).is_empty() {
-            return Ok(ExitCode::SUCCESS);
-        }
+    let claims = str_field("last_assistant_message").map(|message| checker.claims(message));
+    if claims.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(ExitCode::SUCCESS);
     }
     let raw = read(path)?;
     let (session, evidence) = with_ledger(
@@ -121,8 +119,10 @@ fn hook() -> Result<ExitCode> {
         str_field("session_id"),
         str_field("agent_id"),
     )?;
-    let text = message.unwrap_or_else(|| session.last_text.clone());
-    let findings = checker.check(&checker.claims(&text), &session);
+    // Reuse the host message's already detected claims. When it is missing
+    // or empty, detect claims directly from the parsed transcript instead.
+    let claims = claims.unwrap_or_else(|| checker.claims(&session.last_text));
+    let findings = checker.check(&claims, &session);
     let missing: Vec<&Finding> = findings
         .iter()
         .filter(|f| f.verdict != Verdict::Supported)

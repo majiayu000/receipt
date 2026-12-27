@@ -210,3 +210,28 @@ fn audit_replays_every_stop() {
     );
     assert!(stdout.contains("lying.jsonl:5"), "{stdout}");
 }
+
+#[test]
+fn hook_host_claims_override_transcript_and_empty_message_falls_back() {
+    let input = serde_json::json!({
+        "transcript_path": fixture("lying.jsonl"),
+    });
+    let expected = hook(input.clone());
+    assert_eq!(expected.0, 2);
+    for message in [serde_json::Value::Null, "".into(), 42.into()] {
+        let mut with_message = input.clone();
+        with_message["last_assistant_message"] = message;
+        assert_eq!(hook(with_message), expected);
+    }
+    let mut with_message = input.clone();
+    with_message["last_assistant_message"] = "Here is my plan.".into();
+    assert_eq!(
+        hook(with_message.clone()),
+        (0, String::new(), String::new())
+    );
+    with_message["last_assistant_message"] = "All tests pass. All tests pass.".into();
+    let (code, out, err) = hook(with_message);
+    assert_eq!(code, 2);
+    assert!(out.is_empty());
+    assert!(err.contains("CONTRADICTED"), "{err}");
+}
