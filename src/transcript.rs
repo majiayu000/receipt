@@ -310,7 +310,7 @@ pub fn runs(evidence: &Regex, command: &str) -> bool {
     runs_segments(evidence, &executed(command))
 }
 
-fn runs_segments(evidence: &Regex, segments: &[String]) -> bool {
+pub(crate) fn runs_segments(evidence: &Regex, segments: &[String]) -> bool {
     segments.iter().any(|seg| {
         let program = seg.split_whitespace().next().unwrap_or("");
         let second = seg
