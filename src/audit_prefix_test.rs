@@ -245,3 +245,56 @@ fn warning_preserves_all_non_supported_findings_in_order() {
         }
     }
 }
+
+#[test]
+fn audit_listing_retains_only_displayed_bytes() {
+    let findings: Vec<_> = (0..512)
+        .map(|i| receipt::Finding {
+            claim: receipt::claims::Claim {
+                kind: "test",
+                text: format!("{i:04}{}", "🧪é界".repeat(4096)),
+            },
+            verdict: receipt::Verdict::Unsupported,
+            detail: format!("detail {i}"),
+            blocks: i % 8 == 0,
+            relayed: false,
+        })
+        .collect();
+    let expected: Vec<_> = findings
+        .iter()
+        .filter(|f| f.blocks)
+        .map(|f| {
+            (
+                f.claim.kind,
+                f.claim.text.chars().take(100).collect::<String>(),
+                f.verdict,
+                f.detail.clone(),
+            )
+        })
+        .collect();
+    let retained = super::audit_listing(findings);
+    let actual: Vec<_> = retained
+        .iter()
+        .filter(|f| f.blocks)
+        .map(|f| {
+            (
+                f.claim.kind,
+                f.claim.text.chars().take(100).collect::<String>(),
+                f.verdict,
+                f.detail.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(actual, expected);
+    let bytes = retained.capacity() * std::mem::size_of::<receipt::Finding>()
+        + retained
+            .iter()
+            .map(|f| f.claim.text.capacity() + f.detail.capacity())
+            .sum::<usize>();
+    eprintln!(
+        "retained audit display rows={} bytes={bytes}",
+        retained.len()
+    );
+    assert_eq!(retained.len(), 64);
+    assert!(bytes < 40_000);
+}

@@ -260,6 +260,19 @@ fn check(args: &[String]) -> Result<ExitCode> {
     })
 }
 
+// Keep only what the deferred audit report will actually display. This
+// does not change the original findings used to calculate verdict totals.
+fn audit_listing(findings: Vec<Finding>) -> Vec<Finding> {
+    let mut listed = Vec::with_capacity(findings.iter().filter(|f| f.blocks).count());
+    for mut f in findings.into_iter().filter(|f| f.blocks) {
+        if let Some((end, _)) = f.claim.text.char_indices().nth(100) {
+            f.claim.text = f.claim.text[..end].to_owned();
+        }
+        listed.push(f);
+    }
+    listed
+}
+
 /// Replay every turn-final message of past sessions through the hook logic.
 fn audit(args: &[String]) -> Result<ExitCode> {
     let mut show = 20;
@@ -321,7 +334,7 @@ fn audit(args: &[String]) -> Result<ExitCode> {
             if findings.iter().any(|f| f.blocks) {
                 blocked += 1;
                 if listed.len() < show {
-                    listed.push((file, upto, findings));
+                    listed.push((file, upto, audit_listing(findings)));
                 }
             } else if findings.iter().any(|f| f.verdict != Verdict::Supported) {
                 warned += 1;
