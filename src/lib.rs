@@ -292,7 +292,9 @@ fn opaque_run_after_last_edit(s: &Session, evidence: &[Regex]) -> Option<usize> 
                     .first()
                     .and_then(|s| s.split_whitespace().next())
                     .unwrap_or("");
-                let known = evidence.iter().any(|e| transcript::runs(e, &r.command));
+                // The MCP names were excluded above; ordinary evidence rules can
+                // share the shell segments already parsed to identify the program.
+                let known = evidence.iter().any(|e| transcript::runs_segments(e, &segs));
                 (!segs.is_empty() && !known && !HOUSEKEEPING.contains(&program))
                     .then_some(from + i + 1)
             }
