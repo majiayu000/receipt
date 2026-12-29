@@ -314,11 +314,11 @@ fn audit(args: &[String]) -> Result<ExitCode> {
     for file in files {
         let raw = read(file)?;
         let lines: Vec<&str> = raw.lines().collect();
-        for (upto, text) in transcript::turn_finals(&lines).1 {
+        transcript::try_visit_turn_finals(&lines, |upto, text| -> Result<()> {
             stops += 1;
             let claims = checker.claims(&text);
             if claims.is_empty() {
-                continue;
+                return Ok(());
             }
             with_claims += 1;
             // Each line is a slice of raw. Borrow the prefix ending at the
@@ -340,7 +340,8 @@ fn audit(args: &[String]) -> Result<ExitCode> {
                 warned += 1;
                 relayed += usize::from(findings.iter().any(|f| f.relayed));
             }
-        }
+            Ok(())
+        })?;
     }
     for (file, upto, findings) in &listed {
         println!("{file}:{upto}");

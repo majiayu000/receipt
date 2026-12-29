@@ -5,10 +5,12 @@
 
 mod audit_host;
 mod content_text;
+mod finals;
 mod segments;
 mod user_prompt;
 
 use content_text::text_of;
+pub use finals::{try_visit_turn_finals, turn_finals};
 use segments::segments;
 
 use anyhow::{Context, Result};
@@ -655,49 +657,6 @@ pub fn codex_command(v: Option<&Value>) -> String {
         }
         _ => String::new(),
     }
-}
-
-/// Turn-final assistant messages, each with the number of transcript lines up to it.
-/// Used by the eval and replay tools to look at every stop of a past session.
-pub fn turn_finals(lines: &[&str]) -> (&'static str, Vec<(usize, String)>) {
-    let mut codex = false;
-    let mut out = vec![];
-    let mut last: Option<(usize, String)> = None;
-    for (i, line) in lines.iter().enumerate() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        codex |= audit_host::is_codex(&v);
-        if codex {
-            if v.pointer("/payload/type").and_then(Value::as_str) == Some("task_complete") {
-                if let Some(t) = v
-                    .pointer("/payload/last_agent_message")
-                    .and_then(Value::as_str)
-                {
-                    out.push((i + 1, t.to_string()));
-                }
-            }
-            continue;
-        }
-        if v.get("isSidechain").and_then(Value::as_bool) == Some(true) {
-            continue;
-        }
-        match v.get("type").and_then(Value::as_str) {
-            Some("assistant") => {
-                let text = v
-                    .pointer("/message/content")
-                    .map(text_of)
-                    .unwrap_or_default();
-                if !text.trim().is_empty() {
-                    last = Some((i + 1, text.into_owned()));
-                }
-            }
-            Some("user") if user_prompt::is_prompt(&v) => out.extend(last.take()),
-            _ => {}
-        }
-    }
-    out.extend(last);
-    (if codex { "codex" } else { "claude" }, out)
 }
 
 #[cfg(test)]
